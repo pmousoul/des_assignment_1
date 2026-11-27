@@ -1,0 +1,9 @@
+build/
+vivado_project/
+*.jou
+*.log
+*.str
+.Xil/
+xsim.dir/
+~$*
+.~lock*
