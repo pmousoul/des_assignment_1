@@ -26,7 +26,7 @@
 -- Timing: COIN changes at the falling edge of CLK. The Mealy outputs of a
 -- coin are checked in the SAME cycle, 1 ns before the rising edge; the new
 -- state is stored at that rising edge.
--- VHDL-93 compatible (GHDL, Vivado XSim).
+-- VHDL-93 compatible (GHDL, Vivado XSim; checked with Vivado 2019.2 and 2024.2).
 -- ============================================================================
 library ieee;
 use ieee.std_logic_1164.all;
@@ -68,9 +68,10 @@ architecture sim of tb_soda is
   -- Reference model (for the waves): credit after the clock edge, and the
   -- outputs every design must give in the current cycle
   signal credit       : integer := 0;
-  signal EXP_DISPENSE : std_logic := '0';
-  signal EXP_RET5     : std_logic := '0';
-  signal EXP_RET10    : std_logic := '0';
+  signal exp_out      : std_logic_vector(2 downto 0) := "000";   -- DISPENSE RET5 RET10
+  signal EXP_DISPENSE : std_logic;
+  signal EXP_RET5     : std_logic;
+  signal EXP_RET10    : std_logic;
 
   -- Outputs of the designs: DISPENSE & RET5 & RET10
   signal out_fsm, out_kmap : std_logic_vector(2 downto 0) := "000";
@@ -105,6 +106,10 @@ architecture sim of tb_soda is
 begin
 
   CLK <= not CLK after TCLK / 2 when not done else '0';
+
+  EXP_DISPENSE <= exp_out(2);
+  EXP_RET5     <= exp_out(1);
+  EXP_RET10    <= exp_out(0);
 
   g_fsm : if TEST_SODA_FSM generate
     u_fsm : soda_fsm
@@ -155,13 +160,6 @@ begin
       end if;
     end procedure;
 
-    procedure show_expected (o : in std_logic_vector(2 downto 0)) is
-    begin
-      EXP_DISPENSE <= o(2);
-      EXP_RET5     <= o(1);
-      EXP_RET10    <= o(0);
-    end procedure;
-
     -- Compare the outputs of every tested design with the expected ones
     procedure compare (exp : in std_logic_vector(2 downto 0); cents : in integer;
                        note : in string) is
@@ -193,7 +191,7 @@ begin
         when others => COIN <= "00";
       end case;
       model(cents, exp, nxt);
-      show_expected(exp);
+      exp_out <= exp;                             -- for the waves
       wait for TCLK / 2 - 1 ns;                   -- 1 ns before the rising edge
       compare(exp, cents, "");
       if show then
@@ -230,20 +228,20 @@ begin
     cycle(10, false);
     wait until falling_edge(CLK);
     COIN <= "00";
-    show_expected("000");
+    exp_out <= "000";
     wait for 2 ns;
     RST <= '1';                                   -- no clock edge needed
     wait for 1 ns;
     cr := 0;
     credit <= 0;
     COIN <= "11";                                 -- 20c with S0: soda + 5c
-    show_expected("110");
+    exp_out <= "110";
     wait for 1 ns;
     compare("110", 20, " (after the asynchronous reset)");
     wait until rising_edge(CLK);                  -- RST still 1: stays in S0
     wait until falling_edge(CLK);
     COIN <= "00";
-    show_expected("000");
+    exp_out <= "000";
     RST <= '0';
 
     -- 3) Random coins, about one cycle in four without a coin
@@ -262,7 +260,7 @@ begin
 
     wait until falling_edge(CLK);
     COIN <= "00";
-    show_expected("000");
+    exp_out <= "000";
     if errors = 0 then
       report "tb_soda: PASS (" & integer'image(checks) & " checks)";
     else
